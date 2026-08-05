@@ -1,0 +1,116 @@
+# tcp-proxy — Bitbucket Pipelines
+#
+# Roles (see homebrew/README.md for the full release flow):
+#   * every push / PR  -> build + unit + integration tests on Java 26
+#   * tag v*           -> build the Linux bundles (amd64 + arm64), mirror the tag
+#                         to GitHub, attach the bundles to the GitHub Release,
+#                         and update the Homebrew tap once all platforms landed
+#
+# macOS bundles are NOT built here: Bitbucket Cloud has no hosted macOS runners
+# (self-hosted only), so GitHub Actions (.github/workflows/release.yml) owns the
+# darwin-arm64 / darwin-amd64 halves. Both publishers write to the same GitHub
+# Release; the scripts are idempotent and merge SHA256SUMS.txt, and whichever
+# finishes last is the one that pushes the formulas to the tap.
+#
+# Repository variables (Repository settings -> Pipelines -> Repository variables):
+#   GITHUB_TOKEN   secured. PAT with contents:write on BOTH Gentoro-HQ/tcp-proxy
+#                  and Gentoro-HQ/homebrew-tcp-proxy.
+#   GITHUB_REPO    optional, default Gentoro-HQ/tcp-proxy
+#   TAP_REPO       optional, default Gentoro-HQ/homebrew-tcp-proxy
+
+# Multi-arch (amd64 + arm64), so one image serves both cloud architectures.
+image: maven:3.9-eclipse-temurin-26
+
+definitions:
+  steps:
+    - step: &verify
+        name: Build & test (Java 26)
+        caches: [maven]
+        script:
+          - mvn --batch-mode --no-transfer-progress clean verify
+
+    # Bundling is identical on both architectures; only the runtime differs.
+    - step: &bundle-linux
+        name: Bundle linux-amd64
+        caches: [maven]
+        size: 2x            # jlink + the shaded jars are memory hungry
+        script:
+          - export JAVA_HOME=/opt/java/openjdk
+          - export VERSION="${BITBUCKET_TAG#v}"
+          - ./scripts/build-dist.sh "$VERSION"
+          # Keep the per-arch checksums apart — parallel steps share one artifact
+          # namespace, so a plain SHA256SUMS.txt would clobber itself.
+          - mv dist/SHA256SUMS.txt "dist/SHA256SUMS-$(uname -m).txt"
+        artifacts:
+          paths:
+            - dist/*.tar.gz
+            - dist/SHA256SUMS-*.txt
+
+pipelines:
+  default:
+    - step: *verify
+
+  pull-requests:
+    '**':
+      - step: *verify
+
+  branches:
+    main:
+      - step: *verify
+
+  tags:
+    'v*':
+      - parallel:
+          - step: *bundle-linux
+          - step:
+              <<: *bundle-linux
+              name: Bundle linux-arm64
+              runtime:
+                cloud:
+                  arch: arm
+
+      - step:
+          name: Publish to GitHub + Homebrew tap
+          clone:
+            depth: full     # the mirror push below needs the whole history
+          script:
+            - apt-get update -qq
+            - apt-get install -y --no-install-recommends git curl ca-certificates jq python3 >/dev/null
+            - test -n "$GITHUB_TOKEN" || { echo "GITHUB_TOKEN repository variable is not set"; exit 1; }
+            - export GITHUB_REPO="${GITHUB_REPO:-Gentoro-HQ/tcp-proxy}"
+            - export TAP_REPO="${TAP_REPO:-Gentoro-HQ/homebrew-tcp-proxy}"
+            - export GH_URL="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPO}.git"
+
+            # Mirror to GitHub so the Release attaches to a real tag. The tag push
+            # is required; moving the branch is best-effort (GitHub may be ahead).
+            - git push "$GH_URL" "refs/tags/${BITBUCKET_TAG}" 2>&1 | sed "s|${GITHUB_TOKEN}|***|g"
+            - git push "$GH_URL" "HEAD:refs/heads/main" 2>&1 | sed "s|${GITHUB_TOKEN}|***|g" || echo "(branch not fast-forward — tag pushed, continuing)"
+
+            # One SHA256SUMS.txt out of the per-arch files the bundle steps left.
+            - cat dist/SHA256SUMS-*.txt | sort -k2 > dist/SHA256SUMS.txt
+            - cat dist/SHA256SUMS.txt
+
+            - ./scripts/publish-github-release.sh "$BITBUCKET_TAG"
+            - ./scripts/sync-tap.sh "$BITBUCKET_TAG"
+
+# --- Optional: build the macOS bundles here too -------------------------------
+# Bitbucket has no hosted macOS, but a self-hosted runner on a Mac works. Install
+# one (Repository settings -> Runners -> macOS), label it, then add a step like
+# the following to the `tags: v*` parallel block. With both macOS arches covered
+# here you can drop the macOS half of the GitHub Actions workflow.
+#
+#          - step:
+#              name: Bundle darwin-arm64
+#              runs-on:
+#                - self.hosted
+#                - macos
+#                - arm64
+#              script:
+#                # JAVA_HOME must point at a JDK 26 installed on the runner.
+#                - export VERSION="${BITBUCKET_TAG#v}"
+#                - ./scripts/build-dist.sh "$VERSION"
+#                - mv dist/SHA256SUMS.txt "dist/SHA256SUMS-darwin-$(uname -m).txt"
+#              artifacts:
+#                paths:
+#                  - dist/*.tar.gz
+#                  - dist/SHA256SUMS-*.txt

@@ -1,0 +1,25 @@
+client:
+  id: aa:bb:cc:dd:ee:ff
+  server:
+    host: proxy.acme.com
+    port: 9443
+    mtls:
+      trustStorePem: /etc/tcp-proxy/ca.pem
+      certPem: /etc/tcp-proxy/client-cert.pem
+      keyPem: /etc/tcp-proxy/client-key.pem
+  heartbeat:
+    interval: 15000
+services:
+  - name: Http Server
+    kind: http
+    port: 8080
+    host: web.hostname.acme.com
+    settings:
+      - name: connection-timeout
+        value: 10000
+  - name: TCP Service
+    kind: tcp
+    port: 7655
+    settings:
+      - name: keep-alive
+        value: true

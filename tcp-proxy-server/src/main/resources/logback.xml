@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Server logging. MDC keys clientId/uuid/streamId are included so active sessions and their
+  interactions are traceable in the logs (§9). Set logJson via a JSON encoder if desired.
+-->
+<configuration>
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} [client=%X{clientId:-} uuid=%X{uuid:-} stream=%X{streamId:-}] - %msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <root level="INFO">
+    <appender-ref ref="CONSOLE"/>
+  </root>
+
+  <logger name="com.tcpproxy" level="DEBUG"/>
+  <logger name="io.netty" level="INFO"/>
+</configuration>

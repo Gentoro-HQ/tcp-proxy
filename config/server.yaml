@@ -1,0 +1,32 @@
+# tcp-proxy server configuration (development example).
+# Generate the referenced PKI first:  ./scripts/gen-dev-certs.sh
+server:
+  tunnel:
+    bind: 0.0.0.0
+    port: 9443                       # clients dial out here (mTLS)
+    mtls:
+      trustStorePem: config/pki/ca.crt
+      certPem: config/pki/server.crt
+      keyPem: config/pki/server.key
+  http:
+    bind: 0.0.0.0
+    port: 8443                       # public HTTPS edge: https://host:8443/{uuid}/...
+    tls:
+      pemBundle: config/pki/edge-bundle.pem
+    protocols: [http1, http2]        # ALPN negotiates H1 vs H2
+    publicHost: localhost
+  tcp:
+    bind: 0.0.0.0
+    portRange: "20000-20999"         # auto-assigned public ports for tcp services
+  heartbeat:
+    interval: 15000
+    timeout: 45000
+  storage:
+    dir: ./data                      # filesystem persistence (no database)
+  observability:
+    logDir: ./logs
+    logJson: false
+    actuator:
+      enabled: true
+      bind: 127.0.0.1
+      port: 9000                     # GET /actuator/health|sessions|metrics|info

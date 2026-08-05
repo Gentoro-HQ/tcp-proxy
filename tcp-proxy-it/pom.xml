@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.tcpproxy</groupId>
+    <artifactId>tcp-proxy-parent</artifactId>
+    <version>1.0.0</version>
+  </parent>
+
+  <artifactId>tcp-proxy-it</artifactId>
+  <name>tcp-proxy-it</name>
+  <description>End-to-end integration tests spanning server + client (HTTP/1.1, HTTP/2, raw TCP, sticky ids, heartbeat).</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.tcpproxy</groupId>
+      <artifactId>tcp-proxy-server</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.tcpproxy</groupId>
+      <artifactId>tcp-proxy-client</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.tcpproxy</groupId>
+      <artifactId>tcp-proxy-common</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.awaitility</groupId>
+      <artifactId>awaitility</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>ch.qos.logback</groupId>
+      <artifactId>logback-classic</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!-- Activates the failsafe execution declared in the parent pluginManagement. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>

@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    name: Build & test (Java 26)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 26
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '26'
+          cache: maven
+
+      - name: Build, test, and verify
+        run: mvn --batch-mode --no-transfer-progress clean verify
+
+      # The release scripts only ever run on a tag, where a mistake costs a full
+      # build-and-publish cycle to find. Exercise them here against a mock API.
+      - name: Test release scripts
+        run: scripts/test/release-scripts-test.sh
+
+      - name: Upload build reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-failsafe-reports
+          path: '**/target/*-reports/'
+          if-no-files-found: ignore

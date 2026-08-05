@@ -1,0 +1,23 @@
+# Build output
+target/
+build/
+dist/
+
+# Runtime data / logs (server storage, event log)
+data/
+logs/
+
+# Generated development PKI (never commit private keys)
+config/pki/
+
+# Client correlation store default location
+.tcp-proxy/
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Maven shade plugin artifact
+dependency-reduced-pom.xml

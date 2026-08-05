@@ -1,0 +1,17 @@
+tcp-proxy
+Copyright 2026 tcp-proxy contributors
+
+This product includes software developed by the tcp-proxy contributors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+This product depends on third-party libraries, each under its own license:
+  - Netty (Apache-2.0)                  https://netty.io
+  - Jackson (Apache-2.0)                https://github.com/FasterXML/jackson
+  - SLF4J (MIT)                         https://www.slf4j.org
+  - Logback (EPL-1.0 / LGPL-2.1)        https://logback.qos.ch
+  - Micrometer (Apache-2.0)             https://micrometer.io

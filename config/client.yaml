@@ -1,0 +1,31 @@
+# tcp-proxy client configuration (development example).
+# Runs on the same machine as the target services (e.g. a local MCP server).
+client:
+  # id: omit to auto-detect the MAC address
+  id: aa:bb:cc:dd:ee:ff
+  server:
+    host: localhost
+    port: 9443
+    mtls:
+      trustStorePem: config/pki/ca.crt
+      certPem: config/pki/client.crt
+      keyPem: config/pki/client.key
+  heartbeat:
+    interval: 15000
+services:
+  # Expose a local MCP/HTTP server at https://<server>:8443/{uuid}/...
+  - name: MCP Server
+    kind: http
+    port: 8080
+    # host: overrides the upstream Host header; omit to forward the original Host
+    settings:
+      - name: connection-timeout
+        value: 10000
+
+  # Expose a local raw-TCP service on an auto-assigned public port
+  - name: TCP Service
+    kind: tcp
+    port: 7655
+    settings:
+      - name: keep-alive
+        value: true

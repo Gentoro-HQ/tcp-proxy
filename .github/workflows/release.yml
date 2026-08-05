@@ -1,0 +1,108 @@
+name: Release
+
+# Cut a release by pushing a tag like v1.0.0:
+#   git tag v1.0.0 && git push origin v1.0.0
+#
+# This builds a self-contained, per-platform bundle (jlink Java 26 + shaded jar)
+# for the server and client, attaches them to a GitHub Release, and updates the
+# Homebrew tap.
+#
+# Bitbucket Pipelines (bitbucket-pipelines.yml) may publish the Linux halves of
+# the same tag. Both use scripts/publish-github-release.sh + scripts/sync-tap.sh,
+# which are idempotent and merge SHA256SUMS.txt, so the two can race safely and
+# whichever finishes last updates the tap.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to (re)publish, e.g. v1.0.0'
+        required: true
+
+permissions:
+  contents: write # create releases + upload assets
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.runs-on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # macos-13 (Intel) was retired by GitHub; macos-15-intel replaces it.
+          - { platform: darwin-arm64, runs-on: macos-15 }
+          - { platform: darwin-amd64, runs-on: macos-15-intel }
+          - { platform: linux-amd64,  runs-on: ubuntu-24.04 }
+          - { platform: linux-arm64,  runs-on: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Set up JDK 26
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '26'
+          cache: maven
+
+      - name: Build distribution bundles
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: scripts/build-dist.sh "${TAG#v}"
+
+      - name: Upload bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.platform }}
+          path: |
+            dist/*.tar.gz
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  release:
+    name: Publish release + formulas
+    needs: build
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GITHUB_REPO: ${{ github.repository }}
+      # Job-level so the step below can test it in `if` (a step cannot read its
+      # own env there, and `secrets` is awkward in conditionals).
+      TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Download all bundles
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Collect into dist/
+        run: |
+          mkdir -p dist
+          find artifacts -name '*.tar.gz' -exec cp {} dist/ \;
+          # merge every platform's SHA256SUMS into one file
+          find artifacts -name 'SHA256SUMS.txt' -exec cat {} + | sort -k2 -u > dist/SHA256SUMS.txt
+          echo "=== dist/ ==="; ls -1 dist; echo; cat dist/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: scripts/publish-github-release.sh "$TAG"
+
+      # Updating the tap writes to a *different* repo, so github.token is not
+      # enough — it needs a PAT with contents:write on the tap. Without
+      # HOMEBREW_TAP_TOKEN this step is skipped and you copy the rendered
+      # formulas over by hand (see homebrew/README.md).
+      - name: Update Homebrew tap
+        if: ${{ env.TAP_TOKEN != '' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO || 'Gentoro-HQ/homebrew-tcp-proxy' }}
+        run: scripts/sync-tap.sh "$TAG"

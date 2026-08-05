@@ -1,0 +1,30 @@
+server:
+  tunnel:
+    bind: 0.0.0.0
+    port: 9443
+    mtls:
+      trustStorePem: /etc/tcp-proxy/ca.pem
+      certPem: /etc/tcp-proxy/server-cert.pem
+      keyPem: /etc/tcp-proxy/server-key.pem
+  http:
+    bind: 0.0.0.0
+    port: 443
+    tls:
+      pemBundle: /etc/tcp-proxy/edge-bundle.pem
+    protocols: [http1, http2]
+    publicHost: proxy.acme.com
+  tcp:
+    bind: 0.0.0.0
+    portRange: "20000-20999"
+  heartbeat:
+    interval: 15000
+    timeout: 45000
+  storage:
+    dir: /var/lib/tcp-proxy
+  observability:
+    logDir: /var/log/tcp-proxy
+    logJson: false
+    actuator:
+      enabled: true
+      bind: 127.0.0.1
+      port: 9000
