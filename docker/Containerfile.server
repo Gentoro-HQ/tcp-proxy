@@ -1,0 +1,52 @@
+# tcp-proxy-server image — installed from the Homebrew tap, so no source tree,
+# no jar and no Java on the host (the formula's tarball bundles a JRE 26).
+#
+#   podman build -t tcp-proxy-server:1.0.0 -f docker/Containerfile.server .
+#
+# Build from the repository root: the entrypoint is COPYed from docker/.
+# See docs/CONTAINERS.md for the volume layout and run commands.
+
+# ---------------------------------------------------------------- build stage
+FROM docker.io/homebrew/brew:latest AS build
+
+# `brew update` first: the base image ships a Homebrew that predates `brew
+# trust`, which recent Homebrew requires before installing from a third-party tap.
+RUN brew update \
+ && brew tap Gentoro-HQ/tcp-proxy \
+ && brew trust Gentoro-HQ/tcp-proxy \
+ && brew install tcp-proxy-server
+
+# -------------------------------------------------------------- runtime stage
+# Ubuntu 22.04 matches the build stage's glibc 2.35, so the bundled JRE runs
+# unchanged. openssl is here for the bundled gen-dev-certs.sh helper.
+FROM docker.io/library/ubuntu:22.04
+
+ARG BREW_PREFIX=/home/linuxbrew/.linuxbrew
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssl ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --uid 1000 --create-home --home-dir /home/linuxbrew linuxbrew \
+ && mkdir -p /config /certs /data /logs /opt/tcp-proxy \
+ && chown linuxbrew:linuxbrew /config /certs /data /logs
+
+COPY --from=build ${BREW_PREFIX}/Cellar/tcp-proxy-server ${BREW_PREFIX}/Cellar/tcp-proxy-server
+RUN ln -s ${BREW_PREFIX}/Cellar/tcp-proxy-server/*/bin/tcp-proxy-server /usr/local/bin/tcp-proxy-server \
+ && ln -s ${BREW_PREFIX}/Cellar/tcp-proxy-server/*/bin/tcp-proxy-gen-certs /usr/local/bin/tcp-proxy-gen-certs \
+ && cp ${BREW_PREFIX}/Cellar/tcp-proxy-server/*/share/tcp-proxy-server/server.yaml \
+       /opt/tcp-proxy/server.yaml.example \
+ && mkdir -p ${BREW_PREFIX}/etc/tcp-proxy \
+ && ln -sf /config/server.yaml ${BREW_PREFIX}/etc/tcp-proxy/server.yaml
+
+COPY docker/entrypoint-server.sh /usr/local/bin/entrypoint.sh
+RUN chmod 0755 /usr/local/bin/entrypoint.sh
+
+USER linuxbrew
+WORKDIR /config
+
+# tunnel (mTLS), public HTTPS edge, actuator. Raw-tcp services additionally use
+# the server.yaml `portRange`, which has to be published explicitly.
+EXPOSE 9443 8443 9000
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["tcp-proxy-server", "/config/server.yaml"]

@@ -85,6 +85,20 @@ java -jar tcp-proxy-server/target/tcp-proxy-server-1.0.0-SNAPSHOT.jar config/ser
 java -jar tcp-proxy-client/target/tcp-proxy-client-1.0.0-SNAPSHOT.jar config/client.yaml
 ```
 
+## Run (containers)
+
+Both services also run in containers — no source tree, jar, or Java on the host:
+
+```bash
+docker/tcp-proxy-server.sh build && docker/tcp-proxy-server.sh gen-certs
+docker/tcp-proxy-server.sh start
+docker/tcp-proxy-client.sh build && docker/tcp-proxy-client.sh start
+```
+
+Configuration and certificates come from `~/tcp-proxy/{config,certs}` on the host and survive
+restarts. See **[docs/CONTAINERS.md](docs/CONTAINERS.md)** for the directory layout, port
+options, and how the client reaches services outside its container.
+
 The client logs the assigned `uuid` (and public port for tcp services). Reach an HTTP service at
 `https://localhost:8443/{uuid}/...`, and watch live state at
 `http://127.0.0.1:9000/actuator/sessions`.

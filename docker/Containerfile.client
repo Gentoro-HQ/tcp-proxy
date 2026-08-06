@@ -1,0 +1,48 @@
+# tcp-proxy-client image — installed from the Homebrew tap, so no source tree,
+# no jar and no Java on the host (the formula's tarball bundles a JRE 26).
+#
+#   podman build -t tcp-proxy-client:1.0.0 -f docker/Containerfile.client .
+#
+# Build from the repository root: the entrypoint is COPYed from docker/.
+# See docs/CONTAINERS.md for the volume layout and run commands.
+
+# ---------------------------------------------------------------- build stage
+# Homebrew's image is ~3.4 GB and is not worth shipping; only the Cellar is.
+FROM docker.io/homebrew/brew:latest AS build
+
+# `brew update` first: the base image ships a Homebrew that predates `brew
+# trust`, which recent Homebrew requires before installing from a third-party tap.
+RUN brew update \
+ && brew tap Gentoro-HQ/tcp-proxy \
+ && brew trust Gentoro-HQ/tcp-proxy \
+ && brew install tcp-proxy-client
+
+# -------------------------------------------------------------- runtime stage
+# Ubuntu 22.04 matches the build stage's glibc 2.35, so the bundled JRE runs
+# unchanged. The Cellar keeps its absolute path — the launcher script the
+# formula writes hardcodes it.
+FROM docker.io/library/ubuntu:22.04
+
+ARG BREW_PREFIX=/home/linuxbrew/.linuxbrew
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends socat ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --uid 1000 --create-home --home-dir /home/linuxbrew linuxbrew \
+ && mkdir -p /config /certs /opt/tcp-proxy \
+ && chown linuxbrew:linuxbrew /config /certs
+
+COPY --from=build ${BREW_PREFIX}/Cellar/tcp-proxy-client ${BREW_PREFIX}/Cellar/tcp-proxy-client
+RUN ln -s ${BREW_PREFIX}/Cellar/tcp-proxy-client/*/bin/tcp-proxy-client /usr/local/bin/tcp-proxy-client \
+ && cp ${BREW_PREFIX}/Cellar/tcp-proxy-client/*/share/tcp-proxy-client/client.yaml \
+       /opt/tcp-proxy/client.yaml.example \
+ && mkdir -p ${BREW_PREFIX}/etc/tcp-proxy \
+ && ln -sf /config/client.yaml ${BREW_PREFIX}/etc/tcp-proxy/client.yaml
+
+COPY docker/entrypoint-client.sh /usr/local/bin/entrypoint.sh
+RUN chmod 0755 /usr/local/bin/entrypoint.sh
+
+USER linuxbrew
+WORKDIR /config
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["tcp-proxy-client", "/config/client.yaml"]
